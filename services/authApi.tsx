@@ -60,6 +60,21 @@ export const authApi = {
         }
     },
 
+    google: async (idToken: string) => {
+        const response = await fetch(`${API_URL}/auth/google`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'Login Google gagal');
+
+        const { token, id, name, email, phone, role } = data.data;
+        await SecureStore.setItemAsync('user_token', token);
+
+        return { id, name, email, phone: phone || '', role };
+    },
+
 
     register: async (name: string, email: string, phone: string, password: string) => {
         try {

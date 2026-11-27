@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { authApi } from '../services/authApi';
+import { getGoogleIdToken, googleSignOut } from '../services/googleSignIn';
+
 
 type User = { 
   id?: string;
@@ -19,6 +21,7 @@ type Ctx = {
   login: (email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
   register: (name: string, email: string, phone: string, pw: string) => Promise<{ ok: boolean; message?: string }>;
   updateProfile: (u: Partial<User>) => void;
+  loginWithGoogle: () => Promise<AuthResult>;
   logout: () => void;
 };
 
@@ -64,6 +67,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+    const loginWithGoogle: Ctx['loginWithGoogle'] = async () => {
+    try {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) return { ok: false }; // cancelled
+
+      setUser(await authApi.google(idToken));
+      return { ok: true };
+    } catch (error: any) {
+      await googleSignOut(); // so the user can pick another account
+      return { ok: false, message: error?.message || 'Login Google gagal' };
+    }
+  };
+
   const logout = async () => {
     await authApi.logout();
     setUser(null);
@@ -74,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user, 
       login, 
       register, 
+      loginWithGoogle,
       logout,
       updateProfile: (u) => setUser((p) => (p ? { ...p, ...u } : p)) 
     }}>
