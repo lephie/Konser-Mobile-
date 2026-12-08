@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { View, ScrollView, Pressable, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -82,14 +82,16 @@ export default function OrderDetail() {
     const [loading, setLoading] = useState(true);
     const [paying, setPaying] = useState(false);
 
-        const fetchOrder = async () => {
+        const fetchOrder = useCallback( async () => {
             try {
                 setLoading(true);
                 const result: Order = await orderApi.getById(Number(id));
                 setOrder(result);
+                
                 // tickets only exist once the order is paid
                 if (result.status === 'paid' && result.concert?.id) {
                     const all = getList(await orderApi.getTicketsByConcert(result.concert.id));
+
                     setTickets(all.filter((t) => t.detail?.order_id === result.id));
 
                     const refundResult = await orderApi.getRefunds(result.id);
@@ -98,13 +100,18 @@ export default function OrderDetail() {
 
                 } else {
                     setTickets([]);
+                    setRefunds([])
                 }
             } catch (error: any) {
                 Alert.alert('Gagal', error.message || 'Gagal mengambil detail pesanan');
             } finally {
                 setLoading(false);
             }
-        };
+        }, [id]);
+
+    useEffect(() => {
+        fetchOrder();
+    }, [fetchOrder]);
         
     
 useEffect(() => {
