@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { authApi } from '../services/authApi';
-import { getGoogleIdToken, googleSignOut } from '../services/googleSignIn';
+import { startGoogleLogin } from '../services/googleSignIn';
 
 
 type User = { 
@@ -69,13 +69,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const loginWithGoogle: Ctx['loginWithGoogle'] = async () => {
     try {
-      const idToken = await getGoogleIdToken();
-      if (!idToken) return { ok: false }; // cancelled
+      const login = await startGoogleLogin();
+      if (!login) return { ok: false }; // cancelled
 
-      setUser(await authApi.google(idToken));
+      setUser(await authApi.google(login.code, login.verifier));
       return { ok: true };
     } catch (error: any) {
-      await googleSignOut(); // so the user can pick another account
       return { ok: false, message: error?.message || 'Login Google gagal' };
     }
   };

@@ -4,6 +4,7 @@ import { useRouter, Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { T, Logo, Button, Input } from '../../components/ui';
+import GoogleButton from '../../components/GoogleButton';
 import { useAuth } from '../../lib/auth';
 import { colors } from '../../constants/theme';
 
@@ -67,6 +68,7 @@ export default function Register() {
               onPress={submit}
               disabled={loading}
                />
+              <GoogleButton title="Daftar dengan Google" />
               <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 16 }}>
 
                 <T style={{ color: colors.muted }}>Sudah punya akun? </T>

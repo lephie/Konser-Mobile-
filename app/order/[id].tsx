@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, ScrollView, Pressable, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,10 +30,28 @@ type Order = {
 type Ticket = {
     id: number;
     qr_code: string;
-    status: 'unused' | 'used' | 'cancelled';
+    status: 'unused' | 'used' | 'cancelled' | 'refund_pending' | 'refunded';
     check_in_at?: string | null;
     tier?: { id: number; name: string };
-    detail?: { id: number; order_id: number };
+    detail?: {
+        id: number;
+        order_id: number;
+        unit_price?: number | string;
+        subtotal?: number | string;
+    };
+};
+
+type Refund = {
+    id: number;
+    amount: number | string;
+    reason: string;
+    status: 'requested' | 'processing' | 'succeeded' | 'failed' | 'rejected';
+    created_at: string;
+    items?: {
+        id: number;
+        ticket_id: number;
+        amount: number | string;
+    }[];
 };
 
 const getList = (result: any): Ticket[] => {
@@ -47,31 +65,47 @@ export default function OrderDetail() {
     const { id, ticketId } = useLocalSearchParams<{ id: string; ticketId?: string }>();
     const r = useRouter();
 
+    //refund state
+    const [refunds, setRefunds] = useState<Refund[]>([]);
+    const [selectedTickets, setSelectedTickets] = useState<number[]>([]);
+    const [refundReason, setRefundReason] = useState('');
+    const [submittingRefund, setSubmittingRefund] = useState(false);
+
     const [order, setOrder] = useState<Order | null>(null);
     const [tickets, setTickets] = useState<Ticket[]>([]);
     const [loading, setLoading] = useState(true);
     const [paying, setPaying] = useState(false);
 
-    const fetchOrder = async () => {
-        try {
-            setLoading(true);
-            const result: Order = await orderApi.getById(Number(id));
-            setOrder(result);
+        const fetchOrder = async () => {
+            try {
+                setLoading(true);
+                const result: Order = await orderApi.getById(Number(id));
+                setOrder(result);
+                // tickets only exist once the order is paid
+                if (result.status === 'paid' && result.concert?.id) {
+                    const all = getList(await orderApi.getTicketsByConcert(result.concert.id));
+                    setTickets(all.filter((t) => t.detail?.order_id === result.id));
+                    const getRefundList = (data: any): Refund[] => {
+                        if (Array.isArray(data)) return data;
+                        if (Array.isArray(data?.data)) return data.data;
+                        return [];
+                    };
+                    const refundResult = await orderApi.getRefunds(result.id);
+                    setRefunds(getRefundList(refundResult));
+                    setSelectedTickets([]);
+                    console.log('TICKETS:', JSON.stringify(all, null, 2));
 
-            // tickets only exist once the order is paid
-            if (result.status === 'paid' && result.concert?.id) {
-                const all = getList(await orderApi.getTicketsByConcert(result.concert.id));
-                setTickets(all.filter((t) => t.detail?.order_id === result.id));
-            } else {
-                setTickets([]);
+                } else {
+                    setTickets([]);
+                }
+            } catch (error: any) {
+                Alert.alert('Gagal', error.message || 'Gagal mengambil detail pesanan');
+            } finally {
+                setLoading(false);
             }
-        } catch (error: any) {
-            Alert.alert('Gagal', error.message || 'Gagal mengambil detail pesanan');
-        } finally {
-            setLoading(false);
-        }
-    };
-
+        };
+        
+    
     useEffect(() => {
         fetchOrder();
     }, [id]);
@@ -112,6 +146,76 @@ export default function OrderDetail() {
             },
         ]);
     };
+
+    const toggleRefundTicket = (ticketId: number) => {
+    setSelectedTickets(current =>
+        current.includes(ticketId)
+            ? current.filter(id => id !== ticketId)
+            : [...current, ticketId]
+    );
+};
+
+const refundableTickets = tickets.filter(
+    ticket => ticket.status === 'unused'
+);
+
+const refundAmount = refundableTickets
+    .filter(ticket => selectedTickets.includes(ticket.id))
+    .reduce(
+        (total, ticket) =>
+            total + Number(ticket.detail?.unit_price ?? 0),
+        0
+    );
+
+const handleRefundRequest = () => {
+    if (selectedTickets.length === 0) {
+        Alert.alert('Pilih tiket', 'Pilih minimal satu tiket untuk refund.');
+        return;
+    }
+
+    if (!refundReason.trim()) {
+        Alert.alert('Alasan diperlukan', 'Masukkan alasan pengajuan refund.');
+        return;
+    }
+
+    Alert.alert(
+        'Konfirmasi Refund',
+        `Ajukan refund untuk ${selectedTickets.length} tiket dengan estimasi ${formatRupiah(refundAmount)}?`,
+        [
+            { text: 'Kembali', style: 'cancel' },
+            {
+                text: 'Ajukan',
+                onPress: async () => {
+                    try {
+                        setSubmittingRefund(true);
+
+                        await orderApi.requestRefund(
+                            order!.id,
+                            selectedTickets,
+                            refundReason.trim()
+                        );
+
+                        Alert.alert(
+                            'Berhasil',
+                            'Permintaan refund berhasil dikirim ke penyelenggara.'
+                        );
+
+                        setRefundReason('');
+                        setSelectedTickets([]);
+                        await fetchOrder();
+                    } catch (error: any) {
+                        Alert.alert(
+                            'Gagal Mengajukan Refund',
+                            error.message || 'Terjadi kesalahan.'
+                        );
+                    } finally {
+                        setSubmittingRefund(false);
+                    }
+                },
+            },
+        ]
+    );
+};
 
     if (loading) {
         return (
@@ -201,7 +305,15 @@ export default function OrderDetail() {
                                         index={i + 1}
                                         tierId={getTierColor(t.tier?.name, t.tier?.id)}
                                         status={t.status}
-                                        highlight={String(t.id) === ticketId}
+                                        highlight={
+                                            String(t.id) === ticketId ||
+                                            selectedTickets.includes(t.id)
+                                        }
+                                        onPress={
+                                            t.status === 'unused'
+                                                ? () => toggleRefundTicket(t.id)
+                                                : undefined
+                                        }
                                     />
                                     {t.status === 'used' && t.check_in_at && (
                                         <T style={{ color: colors.muted, fontSize: 11, marginTop: -8, marginBottom: 14, textAlign: 'center' }}>
@@ -210,9 +322,169 @@ export default function OrderDetail() {
                                     )}
                                 </View>
                             ))
+                            
                         )}
+
+                        {/* CUSTOMER REFUND */}
+                        <Card style={{ marginTop: 8, marginBottom: 14 }}>
+                            <T w="semibold" style={{ fontSize: 16 }}>
+                                Pengajuan Refund
+                            </T>
+
+                            <T style={{ color: colors.muted, fontSize: 12, marginTop: 6, marginBottom: 14 }}>
+                                Pilih tiket yang belum digunakan untuk mengajukan refund.
+                                Pengajuan akan ditinjau oleh penyelenggara.
+                            </T>
+
+                            {refundableTickets.length > 0 ? (
+                                <>
+                                    {refundableTickets.map((ticket) => {
+                                        const selected = selectedTickets.includes(ticket.id);
+
+                                        return (
+                                            <Pressable
+                                                key={ticket.id}
+                                                onPress={() => toggleRefundTicket(ticket.id)}
+                                                style={{
+                                                    flexDirection: 'row',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    padding: 12,
+                                                    marginBottom: 8,
+                                                    borderRadius: 10,
+                                                    borderWidth: 1,
+                                                    borderColor: selected
+                                                        ? colors.primary
+                                                        : colors.border,
+                                                    backgroundColor: selected
+                                                        ? '#352632'
+                                                        : colors.card2,
+                                                }}
+                                            >
+                                                <View style={{ flex: 1 }}>
+                                                    <T w="semibold">
+                                                        {ticket.tier?.name ?? 'Tiket'}
+                                                    </T>
+                                                    <T style={{ color: colors.muted, fontSize: 11 }}>
+                                                        Tiket #{ticket.id} • {formatRupiah(Number(ticket.detail?.unit_price ?? 0))}
+                                                    </T>
+                                                </View>
+
+                                                <Ionicons
+                                                    name={selected ? 'checkbox' : 'square-outline'}
+                                                    size={22}
+                                                    color={selected ? colors.primary : colors.muted}
+                                                />
+                                            </Pressable>
+                                        );
+                                    })}
+
+                                    <T w="semibold" style={{ marginTop: 12, marginBottom: 8 }}>
+                                        Alasan Refund
+                                    </T>
+
+                                    <TextInput
+                                        value={refundReason}
+                                        onChangeText={setRefundReason}
+                                        placeholder="Jelaskan alasan pengajuan refund..."
+                                        placeholderTextColor={colors.muted}
+                                        multiline
+                                        textAlignVertical="top"
+                                        style={{
+                                            minHeight: 90,
+                                            borderWidth: 1,
+                                            borderColor: colors.border,
+                                            borderRadius: 10,
+                                            padding: 12,
+                                            color: colors.text,
+                                            backgroundColor: colors.card2,
+                                            fontSize: 13,
+                                        }}
+                                    />
+
+                                    <View style={{
+                                        borderTopWidth: 1,
+                                        borderColor: colors.border,
+                                        marginTop: 14,
+                                        paddingTop: 14,
+                                        marginBottom: 14,
+                                    }}>
+                                        <Row
+                                            l={`${selectedTickets.length} tiket dipilih`}
+                                            r={formatRupiah(refundAmount)}
+                                            bold
+                                        />
+                                    </View>
+
+                                    <Button
+                                        title={submittingRefund ? 'Mengirim...' : 'Ajukan Refund'}
+                                        onPress={handleRefundRequest}
+                                        disabled={submittingRefund || selectedTickets.length === 0}
+                                    />
+                                </>
+                            ) : (
+                                <T style={{ color: colors.muted, fontSize: 13 }}>
+                                    Tidak ada tiket yang tersedia untuk diajukan refund.
+                                </T>
+                            )}
+                        </Card>
+
+                        {/* REFUND HISTORY */}
+                        {refunds.length > 0 && (
+                            <Card style={{ marginBottom: 14 }}>
+                                <T w="semibold" style={{ fontSize: 16, marginBottom: 14 }}>
+                                    Riwayat Refund
+                                </T>
+
+                                {refunds.map(refund => {
+                                    const config = {
+                                        requested: { label: 'Menunggu Persetujuan', color: colors.warning },
+                                        processing: { label: 'Sedang Diproses', color: colors.primary },
+                                        succeeded: { label: 'Refund Berhasil', color: colors.success },
+                                        failed: { label: 'Refund Gagal', color: colors.danger },
+                                        rejected: { label: 'Ditolak', color: colors.danger },
+                                    }[refund.status];
+
+                                    return (
+                                        <View
+                                            key={refund.id}
+                                            style={{
+                                                paddingVertical: 12,
+                                                borderBottomWidth: 1,
+                                                borderColor: colors.border,
+                                            }}
+                                        >
+                                            <Row
+                                                l={`Refund #${refund.id}`}
+                                                r={formatRupiah(Number(refund.amount))}
+                                                bold
+                                            />
+
+                                            <View style={{ marginTop: 8 }}>
+                                                <Badge
+                                                    label={config.label}
+                                                    color={config.color}
+                                                />
+                                            </View>
+
+                                            <T style={{
+                                                color: colors.muted,
+                                                fontSize: 12,
+                                                marginTop: 8,
+                                            }}>
+                                                Alasan: {refund.reason}
+                                            </T>
+                                        </View>
+                                    );
+                                })}
+                            </Card>
+                        )}
+
                     </>
+                    
                 )}
+
+
 
                 {order.status === 'pending' && (
                     <>

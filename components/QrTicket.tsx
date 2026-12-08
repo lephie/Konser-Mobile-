@@ -10,7 +10,7 @@ type Props = {
   concert: string;
   index: number;
   tierId?: string;                               // optional colour (from getTierColor)
-  status?: 'unused' | 'used' | 'cancelled';
+  status?: 'unused' | 'used' | 'cancelled' | 'refund_pending' | 'refunded';
   highlight?: boolean;                           // outline the ticket the user tapped
   onPress?: () => void;
 };
@@ -20,6 +20,8 @@ const STATUS_LABEL = {
   unused: { label: 'Belum dipakai', color: colors.success },
   used: { label: 'Sudah dipakai', color: colors.muted },
   cancelled: { label: 'Dibatalkan', color: colors.danger },
+  refund_pending: { label: 'Refund diproses', color: colors.warning },
+  refunded: { label: 'Sudah direfund', color: colors.danger },
 };
 
 
@@ -38,7 +40,7 @@ export default function QrTicket({ code, tier, concert, index, tierId, status, h
         borderColor: highlight ? colors.primary : colors.border,
         marginBottom: 14,
         overflow: 'hidden',
-        opacity: pressed ? 0.85 : 1,
+        opacity: status === 'used' || status === 'refund_pending' || status === 'refunded' ? 0.4 : 1
       })}
     >
       <View style={{ padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>

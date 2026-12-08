@@ -66,7 +66,17 @@ export const orderApi = {
     getTicketsByConcert: (concertId: number) =>
         request(`/tickets?concert_id=${concertId}&limit=100`),
 
-    getMyTicketsStatus: (status = 'unused') =>
-        request(`/tickets?status=${status}`)
+    getMyTicketsStatus: (status = 'unused') =>request(`/tickets`),
+       
+    requestRefund: (orderId: number, ticketIds: number[], reason: string) => 
+        request(`/orders/${orderId}/refund-request`, {
+            method: 'POST',
+            body: JSON.stringify({
+                ticket_ids: ticketIds,
+                reason,
+            }),
+        }),
+
+    getRefunds: (orderId: number) => request(`/orders/${orderId}/refunds`),
 
 };

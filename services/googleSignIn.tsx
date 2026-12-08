@@ -1,23 +1,26 @@
-import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
+import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 
-// must be the WEB client ID (not the Android one), same value as the backend GOOGLE_CLIENT_ID
-GoogleSignin.configure({
-  webClientId: process.env.GOOGLE_MOBILE_CLIENT_IDS,
-});
+const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
-/** Returns the Google ID token, or null if the user cancelled. */
-export const getGoogleIdToken = async () => {
-  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-  const response = await GoogleSignin.signIn();
-  if (!isSuccessResponse(response)) return null;
-  if (!response.data.idToken) throw new Error('Google tidak mengirim idToken, cek webClientId');
-  return response.data.idToken;
-};
+/** Opens Google login in the browser. Returns null if the user closes it. */
+export const startGoogleLogin = async () => {
+  // Expo Go: exp://<pc-ip>:8081/--/google-auth
+  const redirect = Linking.createURL('google-auth');
+  console.log('Google redirect URI:', redirect);
 
-export const googleSignOut = async () => {
-  try {
-    await GoogleSignin.signOut();
-  } catch (error) {
-    console.log('Google sign out error', error);
-  }
+  // only this app knows the verifier, so a stolen code is useless
+  const verifier = Crypto.randomUUID() + Crypto.randomUUID();
+  const challenge = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier);
+
+  const url = `${API_URL}/auth/google/mobile?redirect=${encodeURIComponent(redirect)}&challenge=${challenge}`;
+  const result = await WebBrowser.openAuthSessionAsync(url, redirect);
+  if (result.type !== 'success') return null;
+
+  const { code, error } = Linking.parse(result.url).queryParams ?? {};
+  if (error) throw new Error(String(error));
+  if (!code) throw new Error('Login Google gagal');
+
+  return { code: String(code), verifier };
 };

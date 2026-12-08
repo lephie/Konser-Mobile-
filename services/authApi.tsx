@@ -60,11 +60,11 @@ export const authApi = {
         }
     },
 
-    google: async (idToken: string) => {
-        const response = await fetch(`${API_URL}/auth/google`, {
+    google: async (code: string, verifier: string) => {
+        const response = await fetch(`${API_URL}/auth/google/exchange`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken })
+            body: JSON.stringify({ code, verifier })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.message || 'Login Google gagal');
