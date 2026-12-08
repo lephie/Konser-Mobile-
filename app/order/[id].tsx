@@ -54,6 +54,12 @@ type Refund = {
     }[];
 };
 
+const getRefundList = (data: any): Refund[] => {
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.data)) return data.data;
+    return [];
+};
+
 const getList = (result: any): Ticket[] => {
     if (Array.isArray(result)) return result;
     if (Array.isArray(result?.items)) return result.items;
@@ -85,15 +91,10 @@ export default function OrderDetail() {
                 if (result.status === 'paid' && result.concert?.id) {
                     const all = getList(await orderApi.getTicketsByConcert(result.concert.id));
                     setTickets(all.filter((t) => t.detail?.order_id === result.id));
-                    const getRefundList = (data: any): Refund[] => {
-                        if (Array.isArray(data)) return data;
-                        if (Array.isArray(data?.data)) return data.data;
-                        return [];
-                    };
+
                     const refundResult = await orderApi.getRefunds(result.id);
                     setRefunds(getRefundList(refundResult));
                     setSelectedTickets([]);
-                    console.log('TICKETS:', JSON.stringify(all, null, 2));
 
                 } else {
                     setTickets([]);
@@ -106,9 +107,46 @@ export default function OrderDetail() {
         };
         
     
-    useEffect(() => {
-        fetchOrder();
-    }, [id]);
+useEffect(() => {
+    const hasActiveRefund = refunds.some(
+        refund =>
+            refund.status === 'requested' ||
+            refund.status === 'processing'
+    );
+
+    if (!hasActiveRefund || !order?.concert?.id) return;
+
+    let active = true;
+
+    const interval = setInterval(async () => {
+        try {
+            const [refundResult, ticketResult] = await Promise.all([
+                orderApi.getRefunds(Number(id)),
+                orderApi.getTicketsByConcert(order.concert.id)
+            ]);
+
+            if (!active) return;
+
+            setRefunds(getRefundList(refundResult));
+
+            const allTickets = getList(ticketResult);
+
+            setTickets(
+                allTickets.filter(
+                    ticket => ticket.detail?.order_id === Number(id)
+                )
+            );
+
+        } catch (error) {
+            console.warn('Refund polling failed:', error);
+        }
+    }, 30000);
+
+    return () => {
+        active = false;
+        clearInterval(interval);
+    };
+}, [refunds, id, order?.concert?.id]);
 
     const handlePay = async () => {
         if (!order) return;
