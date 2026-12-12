@@ -1,4 +1,4 @@
-# Ticket.COM Mobile (Expo + TypeScript)
+# The Concert's Mobile (Expo + TypeScript)
 
 Desain mobile untuk pembeli tiket. **Hanya UI + data dummy**, belum terhubung ke backend.
 

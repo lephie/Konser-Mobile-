@@ -23,7 +23,7 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "ticketcom",
+    "scheme": "The Concert's",
     "backgroundColor": "#131313",
     "plugins": [
       "expo-router",

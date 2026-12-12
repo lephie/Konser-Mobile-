@@ -10,7 +10,7 @@ import QrTicket from '../../components/QrTicket';
 type Ticket = {
   id: number;
   qr_code: string;
-  status: 'unused' | 'used' | 'cancelled';
+  status: 'unused' | 'used' | 'cancelled' | 'refund_pending' | 'refunded';
   concert?: { id: number; title: string };
   tier?: { id: number; name: string };
   detail?: { id: number; order_id: number };
